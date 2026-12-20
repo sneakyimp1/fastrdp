@@ -22,6 +22,7 @@ static void usage(const char* argv0) {
             "  --reverse-scroll  invert the mouse wheel (natural scrolling)\n"
             "  --cursor=MODE     remote (default), local arrow, dot, or hidden\n"
             "  --stats           print per-second performance stats\n"
+            "  --show-updates    tint each repainted region by codec (debugging)\n"
             "  --title=NAME      window title\n"
             "  --password=PW     password (only sensible with --session-stdin)\n"
             "  --gw-host=HOST[:PORT] --gw-user=U --gw-domain=D --gw-password=P --gw-same-creds\n"
@@ -52,6 +53,7 @@ static int runSession(const char* argv0, const std::vector<std::string>& args, b
         else if (a == "--cursor=local") opts.cursor = fastrdp::CursorMode::Local;
         else if (a == "--cursor=dot") opts.cursor = fastrdp::CursorMode::Dot;
         else if (a == "--cursor=hidden") opts.cursor = fastrdp::CursorMode::Hidden;
+        else if (a == "--show-updates") opts.showUpdates = true;
         else if (a == "--scale=fit") opts.scale = fastrdp::ScaleMode::Fit;
         else if (a == "--scale=stretch") opts.scale = fastrdp::ScaleMode::Stretch;
         else if (a == "--scale=native") opts.scale = fastrdp::ScaleMode::Native;

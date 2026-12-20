@@ -40,6 +40,9 @@ enum class VideoPass : uint8_t {
     Avc444ChromaV2,
 };
 
+// Which decoder produced an upload (used by the --show-updates overlay).
+enum class UpdateSource : uint8_t { Uncompressed, Planar, Clear, Progressive, RemoteFX, Legacy };
+
 namespace cmd {
 
 struct ResetGraphics { uint32_t width, height; };
@@ -53,7 +56,13 @@ struct CacheToSurface { uint16_t slot; uint16_t id; std::vector<Point> dests; };
 struct EvictCache { uint16_t slot; };
 
 // Tightly packed BGRA pixels (stride = rect.w * 4) to be written at rect.
-struct UploadBGRA { uint16_t id; Rect rect; std::vector<uint8_t> pixels; bool keepAlpha; };
+struct UploadBGRA {
+    uint16_t id;
+    Rect rect;
+    std::vector<uint8_t> pixels;
+    bool keepAlpha;
+    UpdateSource source = UpdateSource::Uncompressed;
+};
 
 // Tightly packed 8-bit alpha (stride = rect.w) replacing the alpha channel in rect.
 struct UploadAlpha { uint16_t id; Rect rect; std::vector<uint8_t> alpha; };

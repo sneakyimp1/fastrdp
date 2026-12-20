@@ -396,7 +396,7 @@ UINT GfxPipeline::cmdPlanar(Surface& s, const RDPGFX_SURFACE_COMMAND* c) {
     }
     emit(cmd::UploadBGRA{s.id,
                          {int32_t(c->left), int32_t(c->top), int32_t(c->width), int32_t(c->height)},
-                         std::move(px), s.alpha});
+                         std::move(px), s.alpha, UpdateSource::Planar});
     return CHANNEL_RC_OK;
 }
 
@@ -411,7 +411,7 @@ UINT GfxPipeline::cmdClear(Surface& s, const RDPGFX_SURFACE_COMMAND* c) {
     }
     emit(cmd::UploadBGRA{s.id,
                          {int32_t(c->left), int32_t(c->top), int32_t(c->width), int32_t(c->height)},
-                         std::move(px), false});
+                         std::move(px), false, UpdateSource::Clear});
     return CHANNEL_RC_OK;
 }
 
@@ -424,7 +424,8 @@ void GfxPipeline::ensureShadow(Surface& s) {
     s.shadow.assign(size_t(s.shadowStride) * h, 0);
 }
 
-void GfxPipeline::uploadFromShadow(Surface& s, const RECTANGLE_16* rects, uint32_t count) {
+void GfxPipeline::uploadFromShadow(Surface& s, const RECTANGLE_16* rects, uint32_t count,
+                                   UpdateSource source) {
     for (uint32_t i = 0; i < count; i++) {
         auto r = clampRects(s, &rects[i], 1);
         if (r.empty()) continue;
@@ -434,7 +435,7 @@ void GfxPipeline::uploadFromShadow(Surface& s, const RECTANGLE_16* rects, uint32
             memcpy(px.data() + size_t(y) * rc.w * 4,
                    s.shadow.data() + size_t(rc.y + y) * s.shadowStride + size_t(rc.x) * 4,
                    size_t(rc.w) * 4);
-        emit(cmd::UploadBGRA{s.id, rc, std::move(px), false});
+        emit(cmd::UploadBGRA{s.id, rc, std::move(px), false, source});
     }
 }
 
@@ -457,7 +458,7 @@ UINT GfxPipeline::cmdProgressive(Surface& s, const RDPGFX_SURFACE_COMMAND* c) {
     }
     UINT32 n = 0;
     const RECTANGLE_16* rects = region16_rects(&invalid, &n);
-    uploadFromShadow(s, rects, n);
+    uploadFromShadow(s, rects, n, UpdateSource::Progressive);
     region16_uninit(&invalid);
     return CHANNEL_RC_OK;
 }
@@ -475,7 +476,7 @@ UINT GfxPipeline::cmdRemoteFx(Surface& s, const RDPGFX_SURFACE_COMMAND* c) {
     }
     UINT32 n = 0;
     const RECTANGLE_16* rects = region16_rects(&invalid, &n);
-    uploadFromShadow(s, rects, n);
+    uploadFromShadow(s, rects, n, UpdateSource::RemoteFX);
     region16_uninit(&invalid);
     return CHANNEL_RC_OK;
 }

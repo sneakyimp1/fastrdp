@@ -84,7 +84,8 @@ private:
     UINT cmdAlpha(Surface& s, const RDPGFX_SURFACE_COMMAND* cmd);
 
     void ensureShadow(Surface& s);
-    void uploadFromShadow(Surface& s, const RECTANGLE_16* rects, uint32_t count);
+    void uploadFromShadow(Surface& s, const RECTANGLE_16* rects, uint32_t count,
+                          UpdateSource source);
     std::vector<Rect> clampRects(const Surface& s, const RECTANGLE_16* rects, uint32_t n) const;
     Surface* surface(uint32_t id);
 

@@ -59,6 +59,19 @@ void main() {
 }
 )";
 
+const char* kSolidFs = R"(
+uniform vec4 uColor;
+out vec4 o;
+void main() { o = uColor; }
+)";
+
+// --show-updates colours, one per update source.
+constexpr uint32_t kFlashAvc420 = 0x19e633, kFlashLuma = 0x3366ff, kFlashChroma = 0x00e6e6,
+                   kFlashClear = 0xffe600, kFlashPlanar = 0xff33e6, kFlashProgressive = 0xff8000,
+                   kFlashRemoteFx = 0x994d1a, kFlashRaw = 0xff0000, kFlashFill = 0x999999,
+                   kFlashCopy = 0xffffff, kFlashCache = 0x8033ff;
+constexpr uint64_t kFlashUs = 400000;
+
 const char* kAlphaFs = R"(
 uniform sampler2D uTex;
 uniform ivec2 uOrigin;
@@ -222,12 +235,13 @@ bool Renderer::init(EGLDisplay display) {
 
     progPresent_ = gl::makeProgram("present", kRectVs, kPresentFs);
     progAlpha_ = gl::makeProgram("alpha", kRectVs, kAlphaFs);
+    progSolid_ = gl::makeProgram("solid", kRectVs, kSolidFs);
     progYuv420_ = gl::makeProgram("yuv420", kRectVs, withYuv(kYuv420Fs).c_str());
     progLuma_ = gl::makeProgram("avc444-luma", kRectVs, withYuv(kLumaFs).c_str());
     progChromaV1_ = gl::makeProgram("avc444-chroma-v1", kRectVs, withYuv(kChromaV1Fs).c_str());
     progChromaV2_ = gl::makeProgram("avc444-chroma-v2", kRectVs, withYuv(kChromaV2Fs).c_str());
     progConvert444_ = gl::makeProgram("avc444-convert", kRectVs, kConvert444Fs);
-    if (!progPresent_ || !progAlpha_ || !progYuv420_ || !progLuma_ || !progChromaV1_ ||
+    if (!progPresent_ || !progAlpha_ || !progSolid_ || !progYuv420_ || !progLuma_ || !progChromaV1_ ||
         !progChromaV2_ || !progConvert444_)
         return false;
     for (GLuint p : {progPresent_, progAlpha_, progYuv420_, progLuma_, progChromaV1_,
@@ -268,13 +282,23 @@ void Renderer::shutdown() {
     glDeleteTextures(3, planeTex_);
     glDeleteTextures(1, &alphaTex_);
     glDeleteVertexArrays(1, &vao_);
-    for (GLuint p : {progPresent_, progAlpha_, progYuv420_, progLuma_, progChromaV1_,
+    for (GLuint p : {progPresent_, progAlpha_, progSolid_, progYuv420_, progLuma_, progChromaV1_,
                      progChromaV2_, progConvert444_})
         glDeleteProgram(p);
 }
 
+void Renderer::flash(uint16_t surfaceId, const Rect& r, uint32_t rgb) {
+    if (showUpdates_ && !r.empty()) flashes_.push_back({surfaceId, r, rgb, nowUs()});
+}
+
+void Renderer::flash(uint16_t surfaceId, const std::vector<Rect>& rects, uint32_t rgb) {
+    for (const Rect& r : rects) flash(surfaceId, r, rgb);
+}
+
 bool Renderer::execute(std::vector<Command>& commands) {
     releaseRetiredFrames(false);
+    const uint64_t now = nowUs();
+    while (!flashes_.empty() && now - flashes_.front().startUs > kFlashUs) flashes_.pop_front();
     if (commands.empty()) return false;
 
     const uint64_t t0 = nowUs();
@@ -373,6 +397,7 @@ void Renderer::exec(const cmd::SolidFill& c) {
     glViewport(0, 0, s->w, s->h);
     glEnable(GL_SCISSOR_TEST);
     glClearColor(c.rgba[0], c.rgba[1], c.rgba[2], c.rgba[3]);
+    flash(c.id, c.rects, kFlashFill);
     for (const Rect& r : c.rects) {
         glScissor(r.x, r.y, r.w, r.h);
         glClear(GL_COLOR_BUFFER_BIT);
@@ -411,6 +436,7 @@ void Renderer::exec(const cmd::SurfaceToSurface& c) {
     auto* src = surface(c.src);
     auto* dst = surface(c.dst);
     if (!src || !dst) return;
+    for (const Point& p : c.dests) flash(c.dst, Rect{p.x, p.y, c.rect.w, c.rect.h}, kFlashCopy);
     if (c.src == c.dst) {
         // Overlapping blits within one framebuffer are undefined; bounce via scratch.
         ensureScratch(c.rect.w, c.rect.h);
@@ -442,7 +468,10 @@ void Renderer::exec(const cmd::CacheToSurface& c) {
     if (it == cache_.end() || !s) return;
     const CacheEntry& e = it->second;
     const Rect r{0, 0, int32_t(e.w), int32_t(e.h)};
-    for (const Point& p : c.dests) blit(e.fbo, r, s->fbo, p.x, p.y, s->w, s->h);
+    for (const Point& p : c.dests) {
+        blit(e.fbo, r, s->fbo, p.x, p.y, s->w, s->h);
+        flash(c.id, Rect{p.x, p.y, r.w, r.h}, kFlashCache);
+    }
 }
 
 void Renderer::exec(const cmd::EvictCache& c) {
@@ -456,6 +485,11 @@ void Renderer::exec(const cmd::UploadBGRA& c) {
     auto* s = surface(c.id);
     if (!s || c.rect.empty()) return;
     if (c.rect.x + c.rect.w > int(s->w) || c.rect.y + c.rect.h > int(s->h)) return;
+    if (showUpdates_) {
+        static const uint32_t colors[] = {kFlashRaw, kFlashPlanar, kFlashClear,
+                                          kFlashProgressive, kFlashRemoteFx, kFlashRaw};
+        flash(c.id, c.rect, colors[size_t(c.source)]);
+    }
     glBindTexture(GL_TEXTURE_2D, s->tex);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
@@ -604,6 +638,9 @@ void Renderer::exec(const cmd::Video& c) {
         glUniform1i(glGetUniformLocation(prog, "uNV12"), nv12 ? 1 : 0);
     };
 
+    flash(c.id, c.rects, c.pass == VideoPass::Avc420       ? kFlashAvc420
+                         : c.pass == VideoPass::Avc444Luma ? kFlashLuma
+                                                           : kFlashChroma);
     if (c.pass == VideoPass::Avc420) {
         setNv12(progYuv420_);
         glBindFramebuffer(GL_FRAMEBUFFER, s->fbo);
@@ -668,7 +705,7 @@ void Renderer::exec(const cmd::LegacyUpdate& c) {
         desktopW_ = c.width;
         desktopH_ = c.height;
     }
-    exec(cmd::UploadBGRA{kLegacySurface, c.rect, c.pixels, false});
+    exec(cmd::UploadBGRA{kLegacySurface, c.rect, c.pixels, false, UpdateSource::Legacy});
 }
 
 // ---------------------------------------------------------------------------------------
@@ -737,6 +774,31 @@ void Renderer::present(int windowW, int windowH, const View& v) {
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
     glActiveTexture(GL_TEXTURE0);
+
+    if (!flashes_.empty()) {
+        const uint64_t now = nowUs();
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glUseProgram(progSolid_);
+        glUniform2f(glGetUniformLocation(progSolid_, "uTarget"), float(windowW), float(windowH));
+        glUniform1i(glGetUniformLocation(progSolid_, "uFlip"), 1);
+        const GLint solidRect = glGetUniformLocation(progSolid_, "uRect");
+        const GLint solidColor = glGetUniformLocation(progSolid_, "uColor");
+        for (const Flash& f : flashes_) {
+            auto it = surfaces_.find(f.surface);
+            if (it == surfaces_.end() || !it->second.mapped) continue;
+            const float age = float(now - f.startUs) / float(kFlashUs);
+            if (age >= 1.0f) continue;
+            const Surface& s = it->second;
+            glUniform4f(solidColor, ((f.rgb >> 16) & 0xFF) / 255.0f, ((f.rgb >> 8) & 0xFF) / 255.0f,
+                        (f.rgb & 0xFF) / 255.0f, 0.45f * (1.0f - age));
+            glUniform4f(solidRect, v.offsetX + (s.outX + f.rect.x - v.srcX) * v.scaleX,
+                        v.offsetY + (s.outY + f.rect.y - v.srcY) * v.scaleY, f.rect.w * v.scaleX,
+                        f.rect.h * v.scaleY);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        }
+        glDisable(GL_BLEND);
+    }
     stats_.presents++;
 }
 

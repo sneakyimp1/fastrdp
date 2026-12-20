@@ -108,6 +108,7 @@ SDL_Window* App::makeWindow(const char* title, int w, int h, SDL_WindowFlags ext
         SDL_GL_MakeCurrent(win, gl_);
         if (!renderer_.init(SDL_EGL_GetCurrentDisplay())) return nullptr;
         renderer_.setScaleMode(opts_.scale);
+        renderer_.setShowUpdates(opts_.showUpdates);
         VideoConfig::renderNode() = renderer_.renderNode();
         VideoConfig::hwDisabled() = !opts_.hwDecode;
     } else {
@@ -377,7 +378,7 @@ int App::run(int argc, char** argv) {
 
     while (!quit_) {
         const uint64_t now = SDL_GetTicks();
-        int timeout = 500;
+        int timeout = renderer_.animating() ? 16 : 500;
         if (resizePending_)
             timeout = int(std::max<int64_t>(1, int64_t(lastResizeMs_ + kResizeDebounceMs) - int64_t(now)));
 
@@ -389,7 +390,7 @@ int App::run(int argc, char** argv) {
         flushMotion();
 
         auto cmds = queue_.drain();
-        if (renderer_.execute(cmds)) needPresent_ = true;
+        if (renderer_.execute(cmds) || renderer_.animating()) needPresent_ = true;
 
         if (auto c = session_->takeCursor()) applyCursor(std::move(*c));
         servicePrompt();

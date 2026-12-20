@@ -54,6 +54,10 @@ public:
     uint32_t desktopHeight() const { return desktopH_; }
 
     void setScaleMode(ScaleMode m) { scaleMode_ = m; }
+    // Debug overlay: briefly tint every updated region, coloured by codec.
+    void setShowUpdates(bool on) { showUpdates_ = on; }
+    // True while overlay tints are fading out and the windows need repainting.
+    bool animating() const { return !flashes_.empty(); }
     const RenderStats& stats() const { return stats_; }
 
     // DRM render node backing the EGL display ("" if unknown).
@@ -89,6 +93,9 @@ private:
     void exec(const cmd::EndFrame&);
     void exec(const cmd::LegacyUpdate&);
 
+    void flash(uint16_t surfaceId, const Rect& r, uint32_t rgb);
+    void flash(uint16_t surfaceId, const std::vector<Rect>& rects, uint32_t rgb);
+
     void destroySurface(Surface& s);
     void destroyCache(CacheEntry& c);
     Surface* surface(uint16_t id);
@@ -102,7 +109,7 @@ private:
     void releaseRetiredFrames(bool wait);
 
     GLuint rectVs_ = 0;
-    GLuint progPresent_ = 0, progAlpha_ = 0;
+    GLuint progPresent_ = 0, progAlpha_ = 0, progSolid_ = 0;
     GLuint progYuv420_ = 0, progLuma_ = 0, progChromaV1_ = 0, progChromaV2_ = 0,
            progConvert444_ = 0;
     GLuint vao_ = 0;
@@ -128,6 +135,15 @@ private:
     };
     std::vector<VideoFramePtr> inFlight_;
     std::deque<Retired> retired_;
+
+    struct Flash {
+        uint16_t surface;
+        Rect rect;
+        uint32_t rgb;
+        uint64_t startUs;
+    };
+    bool showUpdates_ = false;
+    std::deque<Flash> flashes_;
 
     RenderStats stats_;
 };

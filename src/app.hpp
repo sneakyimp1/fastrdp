@@ -33,6 +33,7 @@ struct AppOptions {
     bool printStats = false;
     bool reverseScroll = false;
     CursorMode cursor = CursorMode::Remote;
+    bool showUpdates = false;
     ScaleMode scale = ScaleMode::Fit;
     bool userSetSize = false;
     bool userSetNetwork = false;
