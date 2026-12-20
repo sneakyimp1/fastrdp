@@ -621,6 +621,15 @@ void Renderer::exec(const cmd::Video& c) {
     glBindFramebuffer(GL_FRAMEBUFFER, s->yuv444Fbo);
     if (c.pass == VideoPass::Avc444Luma) {
         setNv12(progLuma_);
+        // Luma for the whole frame, not just the changed rects: the decoded picture is the
+        // server's view of the surface everywhere, and a later chroma refinement may cover
+        // areas whose last update came from another codec. Without this those areas convert
+        // with whatever luma the plane last held there (black if never written).
+        const Rect frame{0, 0, std::min(fw, int(s->w)), std::min(fh, int(s->h))};
+        glColorMask(GL_TRUE, GL_FALSE, GL_FALSE, GL_FALSE);
+        drawRects(progLuma_, {frame}, s->w, s->h);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        // Main-view chroma only where it changed, so refined 4:4:4 chroma survives elsewhere.
         drawRects(progLuma_, c.rects, s->w, s->h);
     } else {
         GLuint prog = c.pass == VideoPass::Avc444ChromaV1 ? progChromaV1_ : progChromaV2_;
