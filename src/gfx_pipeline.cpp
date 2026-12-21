@@ -439,6 +439,48 @@ void GfxPipeline::uploadFromShadow(Surface& s, const RECTANGLE_16* rects, uint32
     }
 }
 
+// The rectangles of the last RFX_PROGRESSIVE_REGION block in a progressive message
+// (MS-RDPEGFX 2.2.4.2.1.5), relative to the surface. The decoder writes only these areas
+// of each updated tile. Returns false if the message has no region block.
+static bool progressiveRegionRects(const BYTE* data, UINT32 length, REGION16* out) {
+    constexpr UINT16 kRegionBlock = 0xCCC4;
+    wStream sbuf;
+    wStream* s = Stream_StaticConstInit(&sbuf, data, length);
+    bool found = false;
+    while (Stream_GetRemainingLength(s) >= 6) {
+        UINT16 type = 0;
+        UINT32 len = 0;
+        Stream_Read_UINT16(s, type);
+        Stream_Read_UINT32(s, len);
+        if (len < 6 || Stream_GetRemainingLength(s) < len - 6) break;
+        wStream bbuf;
+        wStream* b = Stream_StaticConstInit(&bbuf, static_cast<const BYTE*>(Stream_ConstPointer(s)), len - 6);
+        Stream_Seek(s, len - 6);
+        if (type != kRegionBlock || Stream_GetRemainingLength(b) < 12) continue;
+
+        UINT16 numRects = 0;
+        Stream_Seek(b, 1); // tileSize
+        Stream_Read_UINT16(b, numRects);
+        Stream_Seek(b, 9); // numQuant, numProgQuant, flags, numTiles, tileDataSize
+        if (Stream_GetRemainingLength(b) < size_t(numRects) * 8) continue;
+
+        region16_clear(out);
+        for (UINT16 i = 0; i < numRects; i++) {
+            UINT16 x = 0, y = 0, w = 0, h = 0;
+            Stream_Read_UINT16(b, x);
+            Stream_Read_UINT16(b, y);
+            Stream_Read_UINT16(b, w);
+            Stream_Read_UINT16(b, h);
+            if (w == 0 || h == 0 || uint32_t(x) + w > UINT16_MAX || uint32_t(y) + h > UINT16_MAX)
+                continue;
+            const RECTANGLE_16 r{x, y, UINT16(x + w), UINT16(y + h)};
+            region16_union_rect(out, out, &r);
+        }
+        found = true;
+    }
+    return found;
+}
+
 UINT GfxPipeline::cmdProgressive(Surface& s, const RDPGFX_SURFACE_COMMAND* c) {
     ensureShadow(s);
     if (!s.progressiveCtx) {
@@ -456,9 +498,33 @@ UINT GfxPipeline::cmdProgressive(Surface& s, const RDPGFX_SURFACE_COMMAND* c) {
         fprintf(stderr, "[gfx] progressive decode failed (%d)\n", rc);
         return ERROR_INTERNAL_ERROR;
     }
+    // FreeRDP 3.34 reports the bounding box of each updated tile's clipped area rather than
+    // the area itself. Our shadow only holds progressive pixels, so uploading the whole box
+    // would paint stale (often black) shadow over whatever other codecs drew there. Clip the
+    // reported area back to the region's rectangles, which is exactly what was decoded.
+    REGION16 clip, exact;
+    region16_init(&clip);
+    region16_init(&exact);
+    const REGION16* upload = &invalid;
+    if (progressiveRegionRects(c->data, c->length, &clip)) {
+        UINT32 nInv = 0;
+        const RECTANGLE_16* inv = region16_rects(&invalid, &nInv);
+        REGION16 part;
+        region16_init(&part);
+        for (UINT32 i = 0; i < nInv; i++) {
+            if (!region16_intersect_rect(&part, &clip, &inv[i])) continue;
+            UINT32 nPart = 0;
+            const RECTANGLE_16* pr = region16_rects(&part, &nPart);
+            for (UINT32 j = 0; j < nPart; j++) region16_union_rect(&exact, &exact, &pr[j]);
+        }
+        region16_uninit(&part);
+        upload = &exact;
+    }
     UINT32 n = 0;
-    const RECTANGLE_16* rects = region16_rects(&invalid, &n);
+    const RECTANGLE_16* rects = region16_rects(upload, &n);
     uploadFromShadow(s, rects, n, UpdateSource::Progressive);
+    region16_uninit(&exact);
+    region16_uninit(&clip);
     region16_uninit(&invalid);
     return CHANNEL_RC_OK;
 }
