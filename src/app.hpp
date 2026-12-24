@@ -4,6 +4,7 @@
 #include "commands.hpp"
 #include "rdp_session.hpp"
 #include "renderer.hpp"
+#include "touch.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -32,6 +33,7 @@ struct AppOptions {
     bool hwDecode = true;
     bool printStats = false;
     bool reverseScroll = false;
+    bool touch = true;
     CursorMode cursor = CursorMode::Remote;
     bool showUpdates = false;
     ScaleMode scale = ScaleMode::Fit;
@@ -89,6 +91,8 @@ private:
     void wake();
     void handleEvent(const SDL_Event& ev);
     void flushMotion();
+    void setupTouch();
+    void handleFinger(const SDL_TouchFingerEvent& ev);
     void applyCursor(CursorUpdate&& c);
     void showDotCursor();
     void maybeRequestResize(uint64_t nowMs);
@@ -107,6 +111,7 @@ private:
     CommandQueue queue_;
     std::unique_ptr<ClipboardBridge> clipboard_;
     std::unique_ptr<RdpSession> session_;
+    std::unique_ptr<TouchInput> touch_;
     Renderer renderer_;
 
     std::vector<Output> outputs_;

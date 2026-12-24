@@ -20,6 +20,7 @@ static void usage(const char* argv0) {
             "  --sw-decode       decode H.264 on the CPU instead of VAAPI\n"
             "  --scale=MODE      fit (default), stretch, or native while sizes differ\n"
             "  --reverse-scroll  invert the mouse wheel (natural scrolling)\n"
+            "  --no-touch        treat the touchscreen as a mouse instead of sending touch\n"
             "  --cursor=MODE     remote (default), local arrow, dot, or hidden\n"
             "  --stats           print per-second performance stats\n"
             "  --show-updates    tint each repainted region by codec (debugging)\n"
@@ -49,6 +50,7 @@ static int runSession(const char* argv0, const std::vector<std::string>& args, b
         else if (a == "--sw-decode") opts.hwDecode = false;
         else if (a == "--stats") opts.printStats = true;
         else if (a == "--reverse-scroll") opts.reverseScroll = true;
+        else if (a == "--no-touch") opts.touch = false;
         else if (a == "--cursor=remote") opts.cursor = fastrdp::CursorMode::Remote;
         else if (a == "--cursor=local") opts.cursor = fastrdp::CursorMode::Local;
         else if (a == "--cursor=dot") opts.cursor = fastrdp::CursorMode::Dot;

@@ -27,6 +27,7 @@ add_executable(fastrdp
   src/main.cpp
   src/app.cpp
   src/rdp_session.cpp
+  src/touch.cpp
   src/gfx_pipeline.cpp
   src/h264_decoder.cpp
   src/renderer.cpp

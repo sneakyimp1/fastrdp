@@ -3,6 +3,7 @@
 #include "clipboard.hpp"
 #include "commands.hpp"
 #include "gfx_pipeline.hpp"
+#include "touch.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -16,6 +17,7 @@
 
 #include <freerdp/client.h>
 #include <freerdp/client/disp.h>
+#include <freerdp/client/rdpei.h>
 #include <freerdp/freerdp.h>
 #include <freerdp/utils/smartcardlogon.h>
 
@@ -68,6 +70,8 @@ public:
     void applyDefaults(bool userSetNetwork, bool enableH264);
 
     void applyGateway(const GatewayOptions& gw);
+    // Whether to offer the touch input channel (RDPEI). Call before start().
+    void setTouchEnabled(bool enabled);
 
     // Certificate decisions: 0 = reject, 1 = trust permanently, 2 = trust this session.
     // Called on the network thread; the handler may block. Without a handler (or when
@@ -99,6 +103,9 @@ public:
     void sendMouseMove(int x, int y);
     void sendMouseButton(uint8_t sdlButton, bool down, int x, int y);
     void sendWheel(float dy, float dx);
+    // True once the server has opened the touch channel.
+    bool canTouch();
+    void sendTouch(TouchPhase phase, int contact, int x, int y);
     void sendFocusIn(bool caps, bool num, bool scroll);
     void releaseAllKeys();
 
@@ -165,6 +172,9 @@ private:
     std::unique_ptr<GfxPipeline> gfx_;
     DispClientContext* disp_ = nullptr;
     std::atomic<bool> dispReady_{false};
+    // Set and cleared on the channel thread, used on the UI thread.
+    std::mutex touchMu_;
+    RdpeiClientContext* rdpei_ = nullptr;
 
     std::function<DWORD(const CertPrompt&)> certPrompt_;
     std::function<bool(const GatewayMessage&)> gatewayPrompt_;

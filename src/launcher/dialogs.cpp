@@ -198,10 +198,14 @@ QWidget* EditDialog::inputTab() {
     reverseScroll_ = new QCheckBox(tr("Reverse scroll direction (natural scrolling)"));
     reverseScroll_->setChecked(b_.reverseScroll);
 
+    touch_ = new QCheckBox(tr("Send touch and gestures to the remote PC"));
+    touch_->setChecked(b_.touch);
+
     form->addRow(tr("Pointer:"), cursor_);
     form->addRow(QString(), hint(tr("Anything other than the remote pointer ignores the shapes "
                                     "Windows asks for, such as the text beam and resize arrows.")));
     form->addRow(tr("Mouse wheel:"), reverseScroll_);
+    form->addRow(tr("Touchscreen:"), touch_);
     return w;
 }
 
@@ -332,6 +336,7 @@ Bookmark EditDialog::bookmark() const {
     b.vsync = vsync_->isChecked();
 
     b.reverseScroll = reverseScroll_->isChecked();
+    b.touch = touch_->isChecked();
     b.cursor = cursor_->currentData().toString();
 
     b.audio = audio_->currentData().toString();

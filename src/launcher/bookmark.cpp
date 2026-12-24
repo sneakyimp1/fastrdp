@@ -84,6 +84,7 @@ QJsonObject Bookmark::toJson() const {
     o[QStringLiteral("gpuDecode")] = gpuDecode;
     o[QStringLiteral("vsync")] = vsync;
     o[QStringLiteral("reverseScroll")] = reverseScroll;
+    o[QStringLiteral("touch")] = touch;
     o[QStringLiteral("cursor")] = cursor;
     o[QStringLiteral("audio")] = audio;
     o[QStringLiteral("clipboard")] = clipboard;
@@ -123,6 +124,7 @@ Bookmark Bookmark::fromJson(const QJsonObject& o) {
     b.gpuDecode = o.value(QStringLiteral("gpuDecode")).toBool(true);
     b.vsync = o.value(QStringLiteral("vsync")).toBool(false);
     b.reverseScroll = o.value(QStringLiteral("reverseScroll")).toBool();
+    b.touch = o.value(QStringLiteral("touch")).toBool(true);
     b.cursor = o.value(QStringLiteral("cursor")).toString(QStringLiteral("remote"));
     b.audio = o.value(QStringLiteral("audio")).toString(QStringLiteral("local"));
     b.clipboard = o.value(QStringLiteral("clipboard")).toBool(true);
@@ -151,6 +153,7 @@ QStringList Bookmark::sessionArgs(const QString& password, const QString& gatewa
     if (!gpuDecode) a << QStringLiteral("--sw-decode");
     if (vsync) a << QStringLiteral("--vsync");
     if (reverseScroll) a << QStringLiteral("--reverse-scroll");
+    if (!touch) a << QStringLiteral("--no-touch");
     a << QStringLiteral("--cursor=%1").arg(cursor);
 
     a << QStringLiteral("/v:%1").arg(address());

@@ -20,6 +20,10 @@ everything between the network and your screen with a GPU pipeline:
   it moves with zero network delay. A connection's Input tab (or `--cursor=local|dot|hidden`)
   can swap it for your own arrow or a small dot, or hide it, and can reverse the scroll
   direction (`--reverse-scroll`).
+- **Touchscreen.** Fingers are sent to Windows as real touch, so scrolling, pinch zoom and
+  press-and-hold work as they do on a Windows tablet. If the server doesn't accept touch,
+  a one-finger drag scrolls, a tap clicks and a long press right-clicks. Turn it off in the
+  Input tab or with `--no-touch`.
 - **Smooth resizing.** While you drag, the current frame is scaled to fit. The new
   resolution is requested from the server once you stop.
 - **Multiple monitors.** `/multimon` (or "Full screen on all my monitors") opens one

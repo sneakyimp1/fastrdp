@@ -69,6 +69,8 @@ bool App::initVideo() {
     SDL_SetHint(SDL_HINT_ALLOW_ALT_TAB_WHILE_GRABBED, "0");
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_VIDEO_WAYLAND_SCALE_TO_DISPLAY, "0");
+    // We handle fingers ourselves; with touch off, SDL turns them into mouse events.
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, opts_.touch ? "0" : "1");
     // Keep every monitor window up when another one gains focus.
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
@@ -371,6 +373,7 @@ int App::run(int argc, char** argv) {
 
     clipboard_ = std::make_unique<ClipboardBridge>([this] { wake(); });
     session_->setClipboard(clipboard_.get());
+    setupTouch();
     session_->start();
     statsMs_ = SDL_GetTicks();
     // Fixed cursor modes don't wait for the server's first pointer update.
@@ -546,6 +549,50 @@ void App::flushMotion() {
     session_->sendMouseMove(motionX_, motionY_);
 }
 
+void App::setupTouch() {
+    // Offer the channel only when there is a touchscreen here: Windows adapts its UI
+    // (touch keyboard, spacing) once a touch device is present.
+    int count = 0;
+    SDL_free(SDL_GetTouchDevices(&count));
+    session_->setTouchEnabled(opts_.touch && count > 0);
+    if (!opts_.touch) return;
+    if (count > 0) fprintf(stderr, "[ui] touchscreen found, offering touch input\n");
+
+    TouchInput::Sink sink;
+    sink.touchAvailable = [this] { return session_->canTouch(); };
+    sink.contact = [this](TouchPhase p, int id, int x, int y) { session_->sendTouch(p, id, x, y); };
+    sink.move = [this](int x, int y) { session_->sendMouseMove(x, y); };
+    sink.click = [this](bool right, int x, int y) {
+        const uint8_t button = right ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
+        session_->sendMouseButton(button, true, x, y);
+        session_->sendMouseButton(button, false, x, y);
+    };
+    sink.wheel = [this](float dy, float dx) { session_->sendWheel(dy, dx); };
+    touch_ = std::make_unique<TouchInput>(std::move(sink));
+}
+
+void App::handleFinger(const SDL_TouchFingerEvent& ev) {
+    if (!touch_) return;
+    // The window may be gone from the event if it closed or lost the finger; any output
+    // will do then, because the finger still has to be lifted remotely.
+    const Output* o = outputFor(ev.windowID);
+    if (!o) {
+        if (ev.type == SDL_EVENT_FINGER_DOWN || outputs_.empty()) return;
+        o = &outputs_.front();
+    }
+    int x = 0, y = 0;
+    if (!o->view.toDesktop(ev.x * float(o->pixelW), ev.y * float(o->pixelH),
+                           renderer_.desktopWidth(), renderer_.desktopHeight(), x, y))
+        return;
+    const TouchPhase phase = ev.type == SDL_EVENT_FINGER_DOWN     ? TouchPhase::Down
+                             : ev.type == SDL_EVENT_FINGER_MOTION ? TouchPhase::Motion
+                             : ev.type == SDL_EVENT_FINGER_UP     ? TouchPhase::Up
+                                                                  : TouchPhase::Cancel;
+    flushMotion();
+    touch_->event(phase, ev.touchID, ev.fingerID, x, y, displayScale_,
+                  SDL_NS_TO_MS(ev.timestamp));
+}
+
 void App::toggleFullscreen() {
     if (multimon_) return; // every monitor window is already fullscreen
     fullscreen_ = !fullscreen_;
@@ -633,6 +680,12 @@ void App::handleEvent(const SDL_Event& ev) {
         session_->sendMouseButton(ev.button.button, ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN, x, y);
         break;
     }
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_CANCELED:
+        handleFinger(ev.tfinger);
+        break;
     case SDL_EVENT_MOUSE_WHEEL: {
         flushMotion();
         float dy = ev.wheel.y, dx = ev.wheel.x;

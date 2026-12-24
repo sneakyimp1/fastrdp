@@ -54,7 +54,7 @@ private:
     QComboBox* network_;
     QCheckBox *h264_, *gpu_, *vsync_;
 
-    QCheckBox* reverseScroll_;
+    QCheckBox *reverseScroll_, *touch_;
     QComboBox* cursor_;
 
     QComboBox* audio_;

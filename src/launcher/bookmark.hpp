@@ -30,6 +30,7 @@ struct Bookmark {
     bool vsync = false;
 
     bool reverseScroll = false;                // invert the mouse wheel sent to the remote PC
+    bool touch = true;                         // send touchscreen input as touch
     QString cursor = QStringLiteral("remote"); // remote | local | dot | hidden
 
     QString audio = QStringLiteral("local"); // local | remote | off

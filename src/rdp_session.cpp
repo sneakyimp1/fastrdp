@@ -8,6 +8,7 @@
 #include <freerdp/channels/channels.h>
 #include <freerdp/channels/cliprdr.h>
 #include <freerdp/channels/disp.h>
+#include <freerdp/channels/rdpei.h>
 #include <freerdp/client/channels.h>
 #include <freerdp/client/cmdline.h>
 #include <freerdp/client/rdpgfx.h>
@@ -106,6 +107,10 @@ void RdpSession::applyGateway(const GatewayOptions& gw) {
         if (!gw.domain.empty()) freerdp_settings_set_string(s, FreeRDP_GatewayDomain, gw.domain.c_str());
         if (!gw.password.empty()) freerdp_settings_set_string(s, FreeRDP_GatewayPassword, gw.password.c_str());
     }
+}
+
+void RdpSession::setTouchEnabled(bool enabled) {
+    freerdp_settings_set_bool(context_->settings, FreeRDP_MultiTouchInput, enabled);
 }
 
 bool RdpSession::start() {
@@ -355,6 +360,10 @@ void RdpSession::onChannelConnected(void* ctx, const ChannelConnectedEventArgs* 
         self->disp_ = static_cast<DispClientContext*>(e->pInterface);
         self->disp_->custom = self;
         self->disp_->DisplayControlCaps = onDisplayControlCaps;
+    } else if (strcmp(e->name, RDPEI_DVC_CHANNEL_NAME) == 0) {
+        std::lock_guard lk(self->touchMu_);
+        self->rdpei_ = static_cast<RdpeiClientContext*>(e->pInterface);
+        fprintf(stderr, "[rdp] touch input channel open\n");
     } else {
         freerdp_client_OnChannelConnectedEventHandler(ctx, e);
     }
@@ -370,6 +379,9 @@ void RdpSession::onChannelDisconnected(void* ctx, const ChannelDisconnectedEvent
     } else if (strcmp(e->name, DISP_DVC_CHANNEL_NAME) == 0) {
         self->dispReady_ = false;
         self->disp_ = nullptr;
+    } else if (strcmp(e->name, RDPEI_DVC_CHANNEL_NAME) == 0) {
+        std::lock_guard lk(self->touchMu_);
+        self->rdpei_ = nullptr;
     } else {
         freerdp_client_OnChannelDisconnectedEventHandler(ctx, e);
     }
@@ -571,6 +583,26 @@ void RdpSession::sendWheel(float dy, float dx) {
     if (dy != 0) emit(wheelAccumY_, dy, PTR_FLAGS_WHEEL, false);
     // RDP's horizontal wheel is positive to the left; SDL's is positive to the right.
     if (dx != 0) emit(wheelAccumX_, dx, PTR_FLAGS_HWHEEL, true);
+}
+
+bool RdpSession::canTouch() {
+    std::lock_guard lk(touchMu_);
+    return connected_ && rdpei_;
+}
+
+// The channel batches contacts into a frame every 20 ms.
+void RdpSession::sendTouch(TouchPhase phase, int contact, int x, int y) {
+    std::lock_guard lk(touchMu_);
+    if (!connected_ || !rdpei_) return;
+    INT32 id = 0;
+    UINT rc = CHANNEL_RC_OK;
+    switch (phase) {
+    case TouchPhase::Down: rc = rdpei_->TouchBegin(rdpei_, contact, x, y, &id); break;
+    case TouchPhase::Motion: rc = rdpei_->TouchUpdate(rdpei_, contact, x, y, &id); break;
+    case TouchPhase::Up: rc = rdpei_->TouchEnd(rdpei_, contact, x, y, &id); break;
+    case TouchPhase::Cancel: rc = rdpei_->TouchCancel(rdpei_, contact, x, y, &id); break;
+    }
+    if (rc != CHANNEL_RC_OK) fprintf(stderr, "[rdp] sending touch failed (%u)\n", rc);
 }
 
 void RdpSession::sendFocusIn(bool caps, bool num, bool scroll) {
