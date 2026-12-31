@@ -19,7 +19,8 @@
       <li>Hardware H.264 and AVC444 (full colour) decoding</li>
       <li>Local hardware cursor and smooth resizing</li>
       <li>Multiple monitors and HiDPI displays</li>
-      <li>Clipboard for text, formatted text and images</li>
+      <li>Touchscreen scrolling, pinch zoom and press-and-hold</li>
+      <li>Clipboard for text, formatted text, images and files</li>
       <li>Smart card redirection and smart card sign-in</li>
       <li>RD Gateway</li>
       <li>Connection manager with passwords kept in the system keyring</li>
@@ -36,8 +37,18 @@
   <supports>
     <control>pointing</control>
     <control>keyboard</control>
+    <control>touch</control>
   </supports>
   <releases>
+    <release version="0.2.0" date="2026-12-30">
+      <description>
+        <ul>
+          <li>Touchscreen support: scroll, pinch zoom and press-and-hold on the remote PC</li>
+          <li>Pointer style and scroll direction settings for each connection</li>
+          <li>Fixed black squares appearing in some sessions</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-09-24"/>
   </releases>
 </component>
