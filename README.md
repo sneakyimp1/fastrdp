@@ -81,6 +81,19 @@ menu entry):
 cmake --install build --prefix ~/.local
 ```
 
+After a major distribution upgrade, rebuild from scratch and reinstall. Otherwise fastrdp
+may fail to start with an error such as `libavcodec.so.62: cannot open shared object file`:
+
+```bash
+cmake -S . -B build -G Ninja
+ninja -C build clean
+ninja -C build
+cmake --install build --prefix ~/.local
+```
+
+The `clean` matters: without it, Ninja can reuse objects compiled against the old headers.
+The AppImage and Flatpak include their own FFmpeg and don't need this.
+
 ### Packages
 
 `packaging/appimage/build-appimage.sh` builds the AppImage on Ubuntu 24.04, and
